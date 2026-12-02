@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/gob"
 	"encoding/json"
+	"io"
 	"math"
 	"testing"
 
@@ -350,6 +351,36 @@ func TestUnmarshalInvalidJSON(t *testing.T) {
 	err := g.UnmarshalJSON(data)
 	if err == nil {
 		t.Error("expected error while unmarshalling invalid data")
+	}
+}
+
+type writeQuota int
+
+func (q *writeQuota) Write(p []byte) (int, error) {
+	if len(p) > int(*q) {
+		n := int(*q)
+		*q = 0
+		return n, io.ErrClosedPipe
+	}
+	*q -= writeQuota(len(p))
+	return len(p), nil
+}
+
+func TestPartialStreamCounts(t *testing.T) {
+	f := New(128, 3).AddString("example")
+	data, err := f.MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cut := 0; cut < len(data); cut++ {
+		quota := writeQuota(cut)
+		if n, err := f.WriteTo(&quota); n != int64(cut) || err != io.ErrClosedPipe {
+			t.Errorf("WriteTo with %d bytes available: wrote %d, err %v", cut, n, err)
+		}
+		var g BloomFilter
+		if n, err := g.ReadFrom(bytes.NewReader(data[:cut])); n != int64(cut) || err == nil {
+			t.Errorf("ReadFrom with %d bytes available: read %d, err %v", cut, n, err)
+		}
 	}
 }
 
