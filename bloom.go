@@ -358,6 +358,30 @@ func (f *BloomFilter) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// Count at the stream boundary because the bitset reports its byte count
+// reliably only after a successful operation.
+type countingWriter struct {
+	w io.Writer
+	n int64
+}
+
+func (c *countingWriter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.n += int64(n)
+	return n, err
+}
+
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
 // WriteTo writes a binary representation of the BloomFilter to an i/o stream.
 // It returns the number of bytes written.
 //
@@ -368,16 +392,15 @@ func (f *BloomFilter) UnmarshalJSON(data []byte) error {
 //	      f, err := os.Create("myfile")
 //		       w := bufio.NewWriter(f)
 func (f *BloomFilter) WriteTo(stream io.Writer) (int64, error) {
-	err := binary.Write(stream, binary.BigEndian, uint64(f.m))
-	if err != nil {
-		return 0, err
+	w := &countingWriter{w: stream}
+	if err := binary.Write(w, binary.BigEndian, uint64(f.m)); err != nil {
+		return w.n, err
 	}
-	err = binary.Write(stream, binary.BigEndian, uint64(f.k))
-	if err != nil {
-		return 0, err
+	if err := binary.Write(w, binary.BigEndian, uint64(f.k)); err != nil {
+		return w.n, err
 	}
-	numBytes, err := f.b.WriteTo(stream)
-	return numBytes + int64(2*binary.Size(uint64(0))), err
+	_, err := f.b.WriteTo(w)
+	return w.n, err
 }
 
 // ReadFrom reads a binary representation of the BloomFilter (such as might
@@ -391,24 +414,22 @@ func (f *BloomFilter) WriteTo(stream io.Writer) (int64, error) {
 //	f, err := os.Open("myfile")
 //	r := bufio.NewReader(f)
 func (f *BloomFilter) ReadFrom(stream io.Reader) (int64, error) {
+	r := &countingReader{r: stream}
 	var m, k uint64
-	err := binary.Read(stream, binary.BigEndian, &m)
-	if err != nil {
-		return 0, err
+	if err := binary.Read(r, binary.BigEndian, &m); err != nil {
+		return r.n, err
 	}
-	err = binary.Read(stream, binary.BigEndian, &k)
-	if err != nil {
-		return 0, err
+	if err := binary.Read(r, binary.BigEndian, &k); err != nil {
+		return r.n, err
 	}
 	b := &bitset.BitSet{}
-	numBytes, err := b.ReadFrom(stream)
-	if err != nil {
-		return 0, err
+	if _, err := b.ReadFrom(r); err != nil {
+		return r.n, err
 	}
 	f.m = uint(m)
 	f.k = uint(k)
 	f.b = b
-	return numBytes + int64(2*binary.Size(uint64(0))), nil
+	return r.n, nil
 }
 
 // GobEncode implements gob.GobEncoder interface.
