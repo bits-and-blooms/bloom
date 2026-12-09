@@ -313,8 +313,32 @@ func EstimateFalsePositiveRate(m, k, n uint) (fpRate float64) {
 // https://en.wikipedia.org/wiki/Bloom_filter#Approximating_the_number_of_items_in_a_Bloom_filter
 //
 // It returns 0 for an empty filter. It returns math.MaxUint32 when the filter
-// is saturated (all bits set) or when the estimate does not fit in a uint32.
+// is saturated (all bits set) or when the estimate does not fit in a uint32;
+// use ApproximatedSize64 for an estimate that is not limited to a uint32.
 func (f *BloomFilter) ApproximatedSize() uint32 {
+	size := f.approximatedSize()
+	// Converting NaN or a value out of range to uint32 is platform dependent.
+	if math.IsNaN(size) || size > float64(math.MaxUint32) {
+		return math.MaxUint32
+	}
+	return uint32(math.Floor(size + 0.5)) // round
+}
+
+// ApproximatedSize64 is like ApproximatedSize, but returns a uint64, so the
+// estimate is not capped at math.MaxUint32. It returns 0 for an empty filter
+// and math.MaxUint64 when the filter is saturated (all bits set).
+func (f *BloomFilter) ApproximatedSize64() uint64 {
+	size := f.approximatedSize()
+	// Converting NaN, +Inf or a value out of range to uint64 is platform dependent.
+	if math.IsNaN(size) || size >= float64(math.MaxUint64) {
+		return math.MaxUint64
+	}
+	return uint64(math.Floor(size + 0.5)) // round
+}
+
+// approximatedSize returns the estimate used by ApproximatedSize and
+// ApproximatedSize64. It is +Inf when the filter is saturated.
+func (f *BloomFilter) approximatedSize() float64 {
 	x := float64(f.b.Count())
 	if x == 0 {
 		return 0
@@ -322,15 +346,9 @@ func (f *BloomFilter) ApproximatedSize() uint32 {
 	m := float64(f.Cap())
 	k := float64(f.K())
 	if x >= m {
-		// Saturated filter: return max value since the estimate is infinite.
-		return math.MaxUint32
+		return math.Inf(1)
 	}
-	size := -1 * m / k * math.Log(1-x/m) / math.Log(math.E)
-	// Converting NaN or a value out of range to uint32 is platform dependent.
-	if math.IsNaN(size) || size > float64(math.MaxUint32) {
-		return math.MaxUint32
-	}
-	return uint32(math.Floor(size + 0.5)) // round
+	return -1 * m / k * math.Log(1-x/m) / math.Log(math.E)
 }
 
 // bloomFilterJSON is an unexported type for marshaling/unmarshaling BloomFilter struct.
