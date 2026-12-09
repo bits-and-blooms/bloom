@@ -694,6 +694,10 @@ func TestApproximatedSizeOverflow(t *testing.T) {
 	if size := f.ApproximatedSize(); size != math.MaxUint32 {
 		t.Errorf("got %d, want %d", size, uint32(math.MaxUint32))
 	}
+	// The same filter has an estimate of m*ln(m), which fits in a uint64.
+	if size := f.ApproximatedSize64(); size != 5209827826 {
+		t.Errorf("got %d, want 5209827826", size)
+	}
 }
 
 func TestFPP(t *testing.T) {
@@ -752,5 +756,30 @@ func TestEncodeDecodeBinary(t *testing.T) {
 	}
 	if !g.Test([]byte("one")) {
 		t.Errorf("missing value 'one'")
+	}
+}
+
+func TestApproximatedSize64(t *testing.T) {
+	f := NewWithEstimates(1000, 0.001)
+	f.Add([]byte("Love"))
+	f.Add([]byte("is"))
+	f.Add([]byte("in"))
+	f.Add([]byte("bloom"))
+	if size := f.ApproximatedSize64(); size != 4 {
+		t.Errorf("got %d, want 4", size)
+	}
+	if size := NewWithEstimates(1000, 0.001).ApproximatedSize64(); size != 0 {
+		t.Errorf("empty filter: got %d, want 0", size)
+	}
+	// FromWithM does not enforce m >= 1 or k >= 1.
+	for _, f := range []*BloomFilter{FromWithM(nil, 0, 4), FromWithM(nil, 0, 0), FromWithM(make([]uint64, 1), 64, 0)} {
+		if size := f.ApproximatedSize64(); size != 0 {
+			t.Errorf("empty filter (m=%d, k=%d): got %d, want 0", f.Cap(), f.K(), size)
+		}
+	}
+	const m = 10000
+	saturated := FromWithM(bitset.New(m).Complement().Bytes(), m, 4)
+	if size := saturated.ApproximatedSize64(); size != math.MaxUint64 {
+		t.Errorf("saturated filter: got %d, want %d", size, uint64(math.MaxUint64))
 	}
 }
