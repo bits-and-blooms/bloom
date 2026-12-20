@@ -353,6 +353,76 @@ func TestUnmarshalInvalidJSON(t *testing.T) {
 	}
 }
 
+func TestUnmarshalJSONNullBitset(t *testing.T) {
+	payloads := [][]byte{
+		[]byte(`{"m":1000,"k":7,"b":null}`),
+		[]byte(`{"m":500,"k":3}`),
+	}
+	for _, data := range payloads {
+		f := New(1000, 4)
+		f.AddString("keep")
+		err := json.Unmarshal(data, f)
+		if err == nil {
+			t.Errorf("%s: expected error", data)
+		}
+		if f.b == nil || !f.TestString("keep") {
+			t.Errorf("%s: existing filter was modified", data)
+		}
+
+		var fresh BloomFilter
+		err = json.Unmarshal(data, &fresh)
+		if err == nil {
+			t.Errorf("%s: expected error for a zero filter", data)
+		}
+	}
+}
+
+func TestUnmarshalJSONZeroM(t *testing.T) {
+	f := New(64, 2)
+	raw, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var j bloomFilterJSON
+	if err = json.Unmarshal(raw, &j); err != nil {
+		t.Fatal(err)
+	}
+	j.M = 0
+	raw, err = json.Marshal(j)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	kept := New(64, 2)
+	kept.AddString("keep")
+	err = json.Unmarshal(raw, kept)
+	if err == nil {
+		t.Fatal("expected error for m = 0")
+	}
+	if !kept.TestString("keep") {
+		t.Error("existing filter was modified")
+	}
+}
+
+func TestUnmarshalJSONThenAdd(t *testing.T) {
+	f := New(1000, 7)
+	f.AddString("keep")
+	data, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var g BloomFilter
+	err = json.Unmarshal(data, &g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.AddString("x")
+	if !g.TestString("keep") || !g.TestString("x") {
+		t.Error("round-trip filter failed Add/Test")
+	}
+}
+
 func TestWriteToReadFrom(t *testing.T) {
 	var b bytes.Buffer
 	f := New(1000, 4)
