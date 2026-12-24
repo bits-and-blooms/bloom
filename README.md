@@ -27,6 +27,10 @@ You should call `NewWithEstimates` conservatively: if you specify a number of el
 too small, the false-positive bound might be exceeded. A Bloom filter is not a dynamic data structure:
 you must know ahead of time what your desired capacity is.
 
+The requested false-positive rate is approximate. For small capacities (e.g., fewer than 50 elements)
+combined with very low rates (e.g., 1e-6 or less), the actual rate can be orders of magnitude higher.
+Specify a larger capacity in such cases.
+
 Our implementation accepts keys for setting and testing as `[]byte`. Thus, to
 add a string item, `"Love"`:
 
