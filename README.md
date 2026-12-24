@@ -224,7 +224,7 @@ Application infrastructure (URL shorteners, caches, feeds):
 
 ## Contributing
 
-If you wish to contribute to this project, please branch and issue a pull request against master ("[GitHub Flow](https://guides.github.com/introduction/flow/)")
+Pull requests are limited to invited collaborators: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 This project includes a Makefile that allows you to test and build the project with simple commands.
 To see all available options:
