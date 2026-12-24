@@ -137,7 +137,12 @@ func EstimateParameters(n uint, p float64) (m uint, k uint) {
 }
 
 // NewWithEstimates creates a new Bloom filter for about n items with fp
-// false positive rate
+// false positive rate.
+//
+// The requested false-positive rate is approximate. For small capacities
+// (e.g., fewer than 50 elements) combined with very low rates (e.g., 1e-6 or
+// less), the actual rate can be orders of magnitude higher. Specify a larger
+// capacity in such cases, even if you have fewer elements.
 func NewWithEstimates(n uint, fp float64) *BloomFilter {
 	m, k := EstimateParameters(n, fp)
 	return New(m, k)
